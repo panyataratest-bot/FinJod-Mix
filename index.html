@@ -1,0 +1,1202 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>FIN-JOD · Hybrid Tabs + Mini Dashboard</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap" rel="stylesheet">
+
+  <!-- Warmup -->
+  <link rel="dns-prefetch" href="https://static.line-scdn.net">
+  <link rel="preconnect" href="https://static.line-scdn.net" crossorigin>
+  <link rel="dns-prefetch" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+
+  <style>
+    :root{
+      --bg:#1e1e1e; --panel:#242424; --line:#3a3a3a; --muted:#bfbfbf; --text:#f1f1f1;
+      --primary:#00c896; --danger:#ff4d4f; --blue:#6c8cff; --warn:#ffb020; --cyan:#2dd4bf;
+      --hue: 170; /* โทนเขียวมิ้นต์ของแบรนด์ (ใช้กับ loader ตัวใหม่) */
+    }
+    *{ box-sizing:border-box } html,body{ height:100% }
+    body{
+      margin:0; padding:clamp(.75rem,2vw,1.25rem);
+      padding-bottom:calc(clamp(.75rem,2vw,1.25rem) + env(safe-area-inset-bottom,0px));
+      font-family:'Kanit', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background:var(--bg); color:var(--text)
+    }
+    .wrap{ width:min(1140px,100%); margin:auto; background:var(--panel); border:1px solid var(--line);
+      border-radius:20px; padding:clamp(1rem,2.2vw,1.5rem) }
+    h1{ margin:.25rem 0 1rem; font-size:clamp(1.25rem,4.5vw,1.8rem); color:var(--primary); text-align:center }
+    .head{ display:flex; align-items:center; gap:.75rem; margin-bottom:.75rem }
+    .head .you{ margin-left:auto; color:#9fe9d4; font-weight:600 }
+
+    .tabs{ display:flex; gap:.5rem; background:#1b1b1b; border:1px solid var(--line); border-radius:12px; padding:.25rem; margin-bottom:1rem }
+    .tab-btn{ flex:1; padding:.7rem 1rem; border-radius:10px; border:1px solid transparent; background:transparent; color:#ddd; font-weight:700; cursor:pointer }
+    .tab-btn.active{ background:#2a2a2a; border-color:#3a3a3a; color:#fff }
+    .tab-pane{ display:none }
+    .tab-pane.active{ display:block }
+
+    .card{ background:#1f1f1f; border:1px solid var(--line); border-radius:16px; padding:1rem; margin-bottom:1rem }
+    .row{ display:flex; gap:1rem; flex-wrap:wrap; margin-bottom:1rem }
+    .col{ flex:1 1 46%; min-width:230px; display:flex; flex-direction:column; gap:.35rem }
+    label{ color:var(--muted); display:flex; align-items:center; gap:.5rem }
+
+    input,select,button{
+      border-radius:12px; border:1px solid var(--line);
+      background:#1d1d1d; color:#fff; min-height:44px; padding:.9rem 1rem; font-size:16px
+    }
+    input[type=number]{ text-align:right; -moz-appearance:textfield }
+    input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0 }
+
+    button{ background:var(--primary); border:none; font-weight:700; cursor:pointer; position:relative }
+    button:disabled{ opacity:.65; cursor:not-allowed }
+
+    /* Busy spinner on buttons */
+    button[aria-busy="true"]{ pointer-events:none }
+    button[aria-busy="true"]::after{
+      content:""; position:absolute; right:10px; top:50%; transform:translateY(-50%);
+      width:18px; height:18px; border-radius:50%;
+      border:3px solid #3a3a3a; border-top-color:#fff; animation:spin 1s linear infinite;
+    }
+    @keyframes spin{ to{ transform:rotate(360deg) } }
+
+    .btn-ghost{ background:#333 } .btn-blue{ background:var(--blue) } .btn-warn{ background:var(--warn); color:#222 }
+    .btn-danger{ background:var(--danger) } .btn-cyan{ background:var(--cyan); color:#052a27 } .btn-green{ background:var(--primary) }
+    .btn-mini{ min-height:auto; padding:.25rem .5rem; font-size:.85rem; border-radius:8px }
+
+    .seg{ display:flex; gap:.5rem; flex-wrap:wrap }
+    .seg button{ background:#333 }
+    .seg button.active{ background:var(--primary); color:#052a27 }
+
+    .muted{ color:var(--muted) }
+    .right{ text-align:right }
+
+    /* ===== TABLE: base ===== */
+    table{
+      width:100%;
+      border-collapse:collapse;
+      table-layout:fixed;
+      font-size:.98rem;
+      /* ✅ FIX 1: บังคับความกว้างขั้นต่ำให้ล้นกรอบบนจอแคบ เพื่อให้ h-scroll โผล่แน่นอน */
+      min-width:960px;
+    }
+    th,td{ border-bottom:1px solid var(--line); padding:.8rem .5rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle }
+    th{ color:var(--muted); font-weight:600; text-align:left; position:sticky; top:0; background:#1f1f1f; z-index:1 }
+
+    .table-viewport{
+      max-height:72vh;
+      overflow:auto;
+      border-radius:12px;
+      border:1px solid var(--line);
+      /* ✅ FIX 2: โมเมนตัมสกอร์ลบน iOS + ลดอาการหน่วงใน WKWebView */
+      -webkit-overflow-scrolling: touch;
+    }
+    .table-viewport tbody tr:hover{ background:#2a2a2a }
+    td:last-child .actions{ display:flex; gap:.5rem; flex-wrap:wrap }
+
+    /* ✅ FIX 3: กันคอลัมภ์สำคัญถูกบีบเป็นศูนย์บนจอแคบ */
+    /* หมวด/เจ้าหนี้ = คอลัมภ์ที่ 3, หมายเหตุ = คอลัมภ์ที่ 5 */
+    thead th:nth-child(3), tbody td:nth-child(3){ min-width:200px }
+    thead th:nth-child(5), tbody td:nth-child(5){ min-width:220px }
+
+    .badge{ padding:.25rem .5rem; border-radius:999px; font-size:.85rem }
+    .badge-inc{ background:rgba(0,200,150,.18); color:#9ff3df; border:1px solid rgba(0,200,150,.35) }
+    .badge-exp{ background:rgba(233,30,99,.15); color:#ffb6cc; border:1px solid rgba(233,30,99,.35) }
+    .badge-sav{ background:rgba(45,212,191,.16); color:#a7fff0; border:1px solid rgba(45,212,191,.35) }
+    .badge-debt{ background:rgba(108,140,255,.16); color:#c8d2ff; border:1px solid rgba(108,140,255,.35) }
+
+    #toast{ position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%);
+      background:#333; color:#fff; padding:.6rem .9rem; border-radius:10px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:120 }
+
+    /* === Overlay + Loader (Uiverse: nima-mollazadeh) === */
+    #overlay{ position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.28); z-index:110; transition:opacity .2s }
+    #overlay.hide{ opacity:0; pointer-events:none }
+
+    /* Loader base */
+    .loader { --dur: 2s; display:block; margin:auto; width:14em; height:auto; }
+    .loader__glare-top,
+    .loader__glare-bottom,
+    .loader__model,
+    .loader__motion-thick,
+    .loader__motion-medium,
+    .loader__motion-thin,
+    .loader__sand-drop,
+    .loader__sand-fill,
+    .loader__sand-grain-left,
+    .loader__sand-grain-right,
+    .loader__sand-line-left,
+    .loader__sand-line-right,
+    .loader__sand-mound-top,
+    .loader__sand-mound-bottom{
+      animation-duration:var(--dur);
+      animation-timing-function:cubic-bezier(0.83,0,0.17,1);
+      animation-iteration-count:infinite;
+    }
+    .loader__glare-top{ animation-name:glare-top }
+    .loader__glare-bottom{ animation-name:glare-bottom }
+    .loader__model{ animation-name:loader-flip; transform-origin:12.25px 16.75px }
+    .loader__motion-thick,.loader__motion-medium,.loader__motion-thin{ transform-origin:26px 26px }
+    .loader__motion-thick{ animation-name:motion-thick }
+    .loader__motion-medium{ animation-name:motion-medium }
+    .loader__motion-thin{ animation-name:motion-thin }
+    .loader__sand-drop{ animation-name:sand-drop }
+    .loader__sand-fill{ animation-name:sand-fill }
+    .loader__sand-grain-left{ animation-name:sand-grain-left }
+    .loader__sand-grain-right{ animation-name:sand-grain-right }
+    .loader__sand-line-left{ animation-name:sand-line-left }
+    .loader__sand-line-right{ animation-name:sand-line-right }
+    .loader__sand-mound-top{ animation-name:sand-mound-top }
+    .loader__sand-mound-bottom{ animation-name:sand-mound-bottom; transform-origin:12.25px 31.5px }
+
+    @media (prefers-color-scheme: dark){
+      :root{ --bg:#1e1e1e; --fg:hsl(var(--hue),90%,90%) }
+    }
+    /* Animations */
+    @keyframes loader-flip{ from{ transform:translate(13.75px,9.25px) rotate(-180deg) } 24%,to{ transform:translate(13.75px,9.25px) rotate(0) } }
+    @keyframes glare-top{ from{ stroke:rgba(255,255,255,0) } 24%,to{ stroke:white } }
+    @keyframes glare-bottom{ from{ stroke:white } 24%,to{ stroke:rgba(255,255,255,0) } }
+    @keyframes motion-thick{
+      from{ animation-timing-function:cubic-bezier(0.33,0,0.67,0); stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(0.67turn) }
+      20%{ animation-timing-function:cubic-bezier(0.33,1,0.67,1); stroke:rgb(32,32,32); stroke-dashoffset:141.11; transform:rotate(1turn) }
+      40%,to{ stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(1.33turn) }
+    }
+    @keyframes motion-medium{
+      from,8%{ animation-timing-function:cubic-bezier(0.33,0,0.67,0); stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(0.5turn) }
+      20%{ animation-timing-function:cubic-bezier(0.33,1,0.67,1); stroke:white; stroke-dashoffset:147.53; transform:rotate(0.83turn) }
+      32%,to{ stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(1.17turn) }
+    }
+    @keyframes motion-thin{
+      from,4%{ animation-timing-function:cubic-bezier(0.33,0,0.67,0); stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(0.33turn) }
+      24%{ animation-timing-function:cubic-bezier(0.33,1,0.67,1); stroke:rgb(53,53,53); stroke-dashoffset:134.7; transform:rotate(0.67turn) }
+      44%,to{ stroke:rgba(255,255,255,0); stroke-dashoffset:153.94; transform:rotate(1turn) }
+    }
+    @keyframes sand-drop{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:1 } 70%,to{ stroke-dashoffset:-107 } }
+    @keyframes sand-fill{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:55 } 70%,to{ stroke-dashoffset:-54 } }
+    @keyframes sand-grain-left{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:29 } 70%,to{ stroke-dashoffset:-22 } }
+    @keyframes sand-grain-right{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:27 } 70%,to{ stroke-dashoffset:-24 } }
+    @keyframes sand-line-left{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:53 } 70%,to{ stroke-dashoffset:-55 } }
+    @keyframes sand-line-right{ from,10%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); stroke-dashoffset:14 } 70%,to{ stroke-dashoffset:-24.5 } }
+    @keyframes sand-mound-top{
+      from,10%{ animation-timing-function:linear; transform:translate(0,0) }
+      15%{ animation-timing-function:cubic-bezier(0.12,0,0.39,0); transform:translate(0,1.5px) }
+      51%,to{ transform:translate(0,13px) }
+    }
+    @keyframes sand-mound-bottom{
+      from,31%{ animation-timing-function:cubic-bezier(0.61,1,0.88,1); transform:scale(1,0) }
+      56%,to{ transform:scale(1,1) }
+    }
+
+    .modal-backdrop{ position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:150 }
+    .modal-backdrop.show{ display:flex }
+    .modal{ width:min(640px,96vw); background:#242424; border:1px solid var(--line); border-radius:16px; padding:1rem 1rem 1.25rem }
+    .modal .title{ font-weight:700; margin-bottom:.75rem }
+    .modal .actions{ display:flex; gap:.5rem; justify-content:flex-end; margin-top:.75rem }
+
+    .help{ font-size:.9rem; color:var(--muted) }
+    .hide{ display:none }
+
+    /* == Mini Dashboard == */
+    .stats-head{ color:#e7eceb; font-weight:600; margin-bottom:.6rem }
+    .stats-grid{ display:grid; grid-template-columns:repeat(4,minmax(150px,1fr)); gap:.75rem }
+    @media (max-width:780px){ .stats-grid{ grid-template-columns:repeat(2,minmax(140px,1fr)); } }
+    .stat{ background:#1b1b1b; border:1px solid var(--line); border-radius:14px; padding:.75rem .9rem }
+    .stat .lbl{ font-size:.95rem; color:#cfd9d6; display:flex; align-items:center; gap:.5rem }
+    .stat .val{ font-weight:700; font-size:1.35rem; margin-top:.35rem }
+    .stat .bar{ height:3px; border-radius:3px; margin-top:.5rem; opacity:.8 }
+    .inc { color:#9ff3df } .inc .bar{ background:#2dd4bf }
+    .exp { color:#ffb6cc } .exp .bar{ background:#ff5c8a }
+    .sav { color:#a7fff0 } .sav .bar{ background:#58e6d6 }
+    .bal { color:#ffe19a } .bal .bar{ background:#ffc74d }
+    .neg { color:#ff9da5 !important }
+  </style>
+
+  <!-- LIFF SDK -->
+  <script defer src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <h1 style="margin:0">FIN-JOD · บันทึกรายการ</h1>
+      <div class="you" id="who"></div>
+    </div>
+
+    <!-- ฟอร์มผูกบัญชี -->
+    <div id="linkBox" class="card hide" role="region" aria-label="ผูกบัญชี">
+      <div class="muted" style="margin-bottom:.5rem">ผูกบัญชีครั้งเดียวเพื่อใช้งานผ่าน LINE ได้อัตโนมัติ</div>
+      <div class="row">
+        <div class="col"><label for="inpUser">User ID</label><input id="inpUser" placeholder="ของคุณ"/></div>
+        <div class="col"><label for="inpPin">PIN</label><input id="inpPin" type="password" placeholder="รหัส"/></div>
+      </div>
+      <div style="display:flex; gap:.5rem; justify-content:flex-end">
+        <button id="btnLink" class="btn-ghost">ผูกบัญชี</button>
+      </div>
+    </div>
+
+    <!-- แอป + แท็บ -->
+    <div id="app" class="hide">
+      <!-- ===== Mini Dashboard ===== -->
+      <div class="card" role="region" aria-label="ภาพรวมเดือนนี้">
+        <div class="stats-head">ภาพรวมเดือนนี้</div>
+        <div class="stats-grid">
+          <div class="stat inc">
+            <div class="lbl">รายรับ</div>
+            <div class="val" id="statIncome">—</div>
+            <div class="bar"></div>
+          </div>
+          <div class="stat exp">
+            <div class="lbl">รายจ่าย</div>
+            <div class="val" id="statExpense">—</div>
+            <div class="bar"></div>
+          </div>
+          <div class="stat sav">
+            <div class="lbl">ออม (สุทธิ)</div>
+            <div class="val" id="statSaving">—</div>
+            <div class="bar"></div>
+          </div>
+          <div class="stat bal">
+            <div class="lbl">คงเหลือ</div>
+            <div class="val" id="statBalance">—</div>
+            <div class="bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="เมนูหลัก">
+        <button id="tab-create" class="tab-btn active" role="tab" aria-selected="true" aria-controls="pane-create">บันทึก</button>
+        <button id="tab-list"   class="tab-btn"        role="tab" aria-selected="false" aria-controls="pane-list">รายการ</button>
+      </div>
+
+      <!-- แท็บ 1: บันทึก -->
+      <section id="pane-create" class="tab-pane active" role="tabpanel" aria-labelledby="tab-create">
+        <div class="card" role="region" aria-label="บันทึกธุรกรรม">
+          <div class="row">
+            <div class="col">
+              <label for="txDate">วันที่</label>
+              <input id="txDate" type="date" />
+            </div>
+            <div class="col">
+              <label>ประเภท</label>
+              <div class="seg">
+                <button class="segbtn" data-type="expense">รายจ่าย</button>
+                <button class="segbtn" data-type="income">รายรับ</button>
+                <button class="segbtn" data-type="saving">ออมเงิน</button>
+                <span class="muted" style="align-self:center">|</span>
+                <button class="segbtn" data-type="debt_repay" title="จ่ายหนี้">จ่ายหนี้</button>
+                <button class="segbtn" data-type="debt_borrow" title="กู้หนี้">กู้หนี้</button>
+              </div>
+              <select id="txType" class="hide" aria-hidden="true">
+                <option value="expense" selected>รายจ่าย</option>
+                <option value="income">รายรับ</option>
+                <option value="saving">ออมเงิน</option>
+                <option value="debt_repay">จ่ายหนี้</option>
+                <option value="debt_borrow">กู้หนี้</option>
+              </select>
+            </div>
+
+            <div class="col" id="colCat">
+              <label for="txCat">
+                หมวดหมู่
+                <button id="btnAddCatOpen" class="btn-mini btn-cyan" title="เพิ่มหมวดใหม่">เพิ่มหมวด</button>
+              </label>
+              <select id="txCat" disabled><option>กำลังโหลด…</option></select>
+            </div>
+            <div class="col" id="colAmount">
+              <label for="txAmount">จำนวนเงิน (บาท)</label>
+              <input id="txAmount" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
+            </div>
+
+            <div class="col hide" id="colDebt">
+              <label for="txDebt">เลือกเจ้าหนี้</label>
+              <div class="row" style="margin:0; gap:.5rem">
+                <div class="col" style="min-width:200px"><select id="txDebt" disabled><option>กำลังโหลด…</option></select></div>
+              </div>
+              <div class="help">* รายการนี้ดึงจากรายชื่อเจ้าหนี้ที่มีอยู่</div>
+            </div>
+            <div class="col hide" id="colDebtRepayFields" style="flex:1 1 100%">
+              <label>รายละเอียดการจ่ายหนี้</label>
+              <div class="row" style="gap:.5rem; margin:0">
+                <div class="col"><input id="txInt" type="number" step="0.01" placeholder="จ่ายดอก (บาท)" /></div>
+                <div class="col"><input id="txPrin" type="number" step="0.01" placeholder="จ่ายต้น (บาท)" /></div>
+              </div>
+              <div class="help">* ระบบจะบันทึกยอดรวม = จ่ายดอก + จ่ายต้น</div>
+            </div>
+          </div>
+
+          <div class="row" style="align-items:flex-end; gap:1rem">
+            <div class="col" style="flex:1 1 0">
+              <label for="txNote">หมายเหตุ</label>
+              <input id="txNote" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)" maxlength="500" />
+            </div>
+            <div class="col" style="flex:0 0 auto; display:flex; gap:.5rem">
+              <button id="btnPrefetchCreate" class="btn-cyan" title="รีเฟรชหมวด/เจ้าหนี้">รีเฟรชข้อมูลฟอร์ม</button>
+              <button id="btnSave" class="btn-green" style="min-width:180px">บันทึกรายการ</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ล่าสุด 5 รายการ -->
+        <div class="card" role="region" aria-label="ล่าสุด 5 รายการ">
+          <div class="muted" style="margin-bottom:.5rem">ล่าสุด 5 รายการ</div>
+          <div class="table-viewport" id="recentBox">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:110px">วันที่</th>
+                  <th style="width:140px">ประเภท</th>
+                  <th>หมวด/เจ้าหนี้</th>
+                  <th class="right" style="width:130px">จำนวน</th>
+                  <th>หมายเหตุ</th>
+                  <th style="width:160px">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="recentBody">
+                <tr><td colspan="6" class="muted">ยังไม่มีรายการ</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- แท็บ 2: รายการ -->
+      <section id="pane-list" class="tab-pane" role="tabpanel" aria-labelledby="tab-list">
+        <div class="card" role="region" aria-label="รายการย้อนหลัง">
+          <div class="row">
+            <div class="col"><label for="fFrom">จาก</label><input id="fFrom" type="date" /></div>
+            <div class="col"><label for="fTo">ถึง</label><input id="fTo" type="date" /></div>
+            <div class="col">
+              <label>&nbsp;</label>
+              <div class="seg">
+                <button class="chip" data-range="today">วันนี้</button>
+                <button class="chip" data-range="7">7 วัน</button>
+                <button class="chip" data-range="30">30 วัน</button>
+                <button class="chip" data-range="month">เดือนนี้</button>
+                <button class="chip" data-range="year">ปีนี้</button>
+                <button id="btnRefresh" class="btn-blue" style="margin-left:auto">รีเฟรช</button>
+              </div>
+              <div class="muted" style="margin-top:.4rem">กำลังดู: <b id="rangeBadge">กำหนดเอง</b></div>
+            </div>
+          </div>
+
+          <div class="table-viewport">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:110px">วันที่</th>
+                  <th style="width:140px">ประเภท</th>
+                  <th>หมวด/เจ้าหนี้</th>
+                  <th class="right" style="width:130px">จำนวน</th>
+                  <th>หมายเหตุ</th>
+                  <th style="width:160px">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="tblBody">
+                <tr><td colspan="6" class="muted">ยังไม่โหลดข้อมูล</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="emptyList" class="muted" style="margin-top:.5rem; display:none">ยังไม่มีรายการ</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- โมดัลแก้ไข -->
+  <div id="editBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <div id="editTitle" class="title">แก้ไขรายการ</div>
+      <input id="editTxId" type="hidden">
+
+      <div class="row">
+        <div class="col"><label for="editDate">วันที่</label><input id="editDate" type="date"></div>
+
+        <div class="col" id="editColType">
+          <label for="editType">ประเภท</label>
+          <select id="editType">
+            <option value="expense">รายจ่าย</option>
+            <option value="income">รายรับ</option>
+            <option value="saving">ออมเงิน</option>
+          </select>
+        </div>
+
+        <div class="col" id="editColCat"><label for="editCat">หมวดหมู่</label><select id="editCat"></select></div>
+
+        <div class="col" id="editColAmount">
+          <label for="editAmount">จำนวนเงิน (บาท)</label>
+          <input id="editAmount" type="number" step="0.01" placeholder="0.00">
+        </div>
+
+        <div class="col hide" id="editColDebtRepayFields" style="flex:1 1 100%">
+          <label>รายละเอียดการจ่ายหนี้</label>
+          <div class="row" style="gap:.5rem; margin:0">
+            <div class="col"><input id="editInt" type="number" step="0.01" placeholder="จ่ายดอก (บาท)"></div>
+            <div class="col"><input id="editPrin" type="number" step="0.01" placeholder="จ่ายต้น (บาท)"></div>
+          </div>
+          <div class="help">* ยอดรวม = จ่ายดอก + จ่ายต้น (อัปเดตรวมให้อัตโนมัติ)</div>
+        </div>
+
+        <div class="col" style="flex:1 1 100%"><label for="editNote">หมายเหตุ</label><input id="editNote" maxlength="500" placeholder="รายละเอียดเพิ่มเติม (ถ้ามี)"></div>
+      </div>
+
+      <div class="actions">
+        <button id="btnDelete" class="btn-danger">ลบ</button>
+        <button id="btnCancel" class="btn-ghost">ยกเลิก</button>
+        <button id="btnUpdate" class="btn-warn">บันทึกการแก้ไข</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- โมดัลเพิ่มหมวด -->
+  <div id="addCatBackdrop" class="modal-backdrop" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addCatTitle">
+      <div id="addCatTitle" class="title">เพิ่มหมวดใหม่</div>
+      <div class="row">
+        <div class="col">
+          <label for="addCatType">ประเภท</label>
+          <select id="addCatType">
+            <option value="expense">รายจ่าย</option>
+            <option value="income">รายรับ</option>
+            <option value="saving">ออมเงิน</option>
+          </select>
+        </div>
+        <div class="col" style="flex:1 1 100%">
+          <label for="addCatName">ชื่อหมวด</label>
+          <input id="addCatName" maxlength="100" placeholder="เช่น อาหาร, โบนัส, ฝากบัญชี"/>
+        </div>
+      </div>
+      <div class="actions">
+        <button id="btnAddCatCancel" class="btn-ghost">ยกเลิก</button>
+        <button id="btnAddCatSave" class="btn-warn">บันทึกหมวด</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">แจ้งเตือน</div>
+
+  <!-- Overlay: ใช้ Loader รุ่น hourglass -->
+  <div id="overlay" class="hide" aria-live="polite" aria-busy="true">
+    <!-- From Uiverse.io by nima-mollazadeh -->
+    <svg aria-label="loader being flipped clockwise and circled by three white curves fading in and out"
+         role="img" height="56" width="56" viewBox="0 0 56 56" class="loader">
+      <clipPath id="sand-mound-top">
+        <path d="M 14.613 13.087 C 15.814 12.059 19.3 8.039 20.3 6.539 C 21.5 4.789 21.5 2.039 21.5 2.039 L 3 2.039 C 3 2.039 3 4.789 4.2 6.539 C 5.2 8.039 8.686 12.059 9.887 13.087 C 11 14.039 12.25 14.039 12.25 14.039 C 12.25 14.039 13.5 14.039 14.613 13.087 Z" class="loader__sand-mound-top"></path>
+      </clipPath>
+      <clipPath id="sand-mound-bottom">
+        <path d="M 14.613 20.452 C 15.814 21.48 19.3 25.5 20.3 27 C 21.5 28.75 21.5 31.5 21.5 31.5 L 3 31.5 C 3 31.5 3 28.75 4.2 27 C 5.2 25.5 8.686 21.48 9.887 20.452 C 11 19.5 12.25 19.5 12.25 19.5 C 12.25 19.5 13.5 19.5 14.613 20.452 Z" class="loader__sand-mound-bottom"></path>
+      </clipPath>
+      <g transform="translate(2,2)">
+        <g transform="rotate(-90,26,26)" stroke-linecap="round" stroke-dashoffset="153.94" stroke-dasharray="153.94 153.94" stroke="hsl(0,0%,100%)" fill="none">
+          <circle transform="rotate(0,26,26)" r="24.5" cy="26" cx="26" stroke-width="2.5" class="loader__motion-thick"></circle>
+          <circle transform="rotate(90,26,26)" r="24.5" cy="26" cx="26" stroke-width="1.75" class="loader__motion-medium"></circle>
+          <circle transform="rotate(180,26,26)" r="24.5" cy="26" cx="26" stroke-width="1" class="loader__motion-thin"></circle>
+        </g>
+        <g transform="translate(13.75,9.25)" class="loader__model">
+          <path d="M 1.5 2 L 23 2 C 23 2 22.5 8.5 19 12 C 16 15.5 13.5 13.5 13.5 16.75 C 13.5 20 16 18 19 21.5 C 22.5 25 23 31.5 23 31.5 L 1.5 31.5 C 1.5 31.5 2 25 5.5 21.5 C 8.5 18 11 20 11 16.75 C 11 13.5 8.5 15.5 5.5 12 C 2 8.5 1.5 2 1.5 2 Z" fill="hsl(var(--hue),90%,85%)"></path>
+          <g stroke-linecap="round" stroke="hsl(35,90%,90%)">
+            <line y2="20.75" x2="12" y1="15.75" x1="12" stroke-dasharray="0.25 33.75" stroke-width="1" class="loader__sand-grain-left"></line>
+            <line y2="21.75" x2="12.5" y1="16.75" x1="12.5" stroke-dasharray="0.25 33.75" stroke-width="1" class="loader__sand-grain-right"></line>
+            <line y2="31.5" x2="12.25" y1="18" x1="12.25" stroke-dasharray="0.5 107.5" stroke-width="1" class="loader__sand-drop"></line>
+            <line y2="31.5" x2="12.25" y1="14.75" x1="12.25" stroke-dasharray="54 54" stroke-width="1.5" class="loader__sand-fill"></line>
+            <line y2="31.5" x2="12" y1="16" x1="12" stroke-dasharray="1 107" stroke-width="1" stroke="hsl(35,90%,83%)" class="loader__sand-line-left"></line>
+            <line y2="31.5" x2="12.5" y1="16" x1="12.5" stroke-dasharray="12 96" stroke-width="1" stroke="hsl(35,90%,83%)" class="loader__sand-line-right"></line>
+            <g stroke-width="0" fill="hsl(35,90%,90%)">
+              <path d="M 12.25 15 L 15.392 13.486 C 21.737 11.168 22.5 2 22.5 2 L 2 2.013 C 2 2.013 2.753 11.046 9.009 13.438 L 12.25 15 Z" clip-path="url(#sand-mound-top)"></path>
+              <path d="M 12.25 18.5 L 15.392 20.014 C 21.737 22.332 22.5 31.5 22.5 31.5 L 2 31.487 C 2 31.487 2.753 22.454 9.009 20.062 Z" clip-path="url(#sand-mound-bottom)"></path>
+            </g>
+          </g>
+          <g stroke-width="2" stroke-linecap="round" opacity="0.7" fill="none">
+            <path d="M 19.437 3.421 C 19.437 3.421 19.671 6.454 17.914 8.846 C 16.157 11.238 14.5 11.5 14.5 11.5" stroke="hsl(0,0%,100%)" class="loader__glare-top"></path>
+            <path transform="rotate(180,12.25,16.75)" d="M 19.437 3.421 C 19.437 3.421 19.671 6.454 17.914 8.846 C 16.157 11.238 14.5 11.5 14.5 11.5" stroke="hsla(0,0%,100%,0)" class="loader__glare-bottom"></path>
+          </g>
+          <rect height="2" width="24.5" fill="hsl(var(--hue),90%,50%)"></rect>
+          <rect height="1" width="19.5" y="0.5" x="2.5" ry="0.5" rx="0.5" fill="hsl(var(--hue),90%,57.5%)"></rect>
+          <rect height="2" width="24.5" y="31.5" fill="hsl(var(--hue),90%,50%)"></rect>
+          <rect height="1" width="19.5" y="32" x="2.5" ry="0.5" rx="0.5" fill="hsl(var(--hue),90%,57.5%)"></rect>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+<script>
+/** ====== CONFIG ====== */
+const LIFF_ID = '2008276151-610PgRqg';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxV3xOU1kQM86jUJtfer8hW_HgYkcLfpH942saPVbCZ1RDmN_4LYjpk72OxdKKLQAFt/exec';
+
+/** ====== STATE ====== */
+let token = localStorage.getItem('fin_token') || '';
+let displayName = localStorage.getItem('fin_name') || '';
+let lastItems = [];
+let cats = { income:[], expense:[], saving:[] };
+let debtsCache = [];
+const loaded = { create:false, list:false };
+const THB = new Intl.NumberFormat('th-TH',{minimumFractionDigits:2, maximumFractionDigits:2});
+let recentItems = [];
+const cacheTTL = { cats: 24*60*60*1000, debts: 10*60*1000 };
+let listDirty = false;
+
+/** ====== HELPERS ====== */
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const fmt = n => THB.format(Number(n||0));
+// ⬇️ ใช้ nullish เพื่อไม่ทิ้งค่า 0
+const esc = s => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const toast = (msg, ok=true)=>{ const el=$('#toast'); el.textContent=msg; el.style.background= ok?'#00c896':'#ff4d4f'; el.style.opacity='1'; setTimeout(()=> el.style.opacity='0', 2400); };
+const toYMD = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const todayISO = ()=> toYMD(new Date());
+const monthBounds = d => ({ start: toYMD(new Date(d.getFullYear(), d.getMonth(), 1)), end: toYMD(new Date(d.getFullYear(), d.getMonth()+1, 0)) });
+const debounce = (fn,ms=300)=>{ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),ms); }; };
+function addDays(ymd, delta){ const [y,m,d]=ymd.split('-').map(Number); const nd=new Date(y, m-1, d+delta); return toYMD(nd); }
+const log = (...a)=>{ try{ console.debug('[FIN-JOD]', ...a); }catch{} };
+
+function setBusy(btn, on, tempText){
+  if (!btn) return;
+  if (on){
+    btn.dataset._text = btn.textContent;
+    if (tempText) btn.textContent = tempText;
+    btn.setAttribute('aria-busy','true'); btn.disabled = true;
+  }else{
+    btn.disabled = false; btn.removeAttribute('aria-busy');
+    if (btn.dataset._text){ btn.textContent = btn.dataset._text; delete btn.dataset._text; }
+  }
+}
+async function withBusy(btn, fn, textWhile='กำลังโหลด…'){
+  setBusy(btn, true, textWhile);
+  try{ return await fn(); } finally{ setBusy(btn, false); }
+}
+async function fetchJSON(url, options={}){
+  try{
+    const res = await fetch(url, { ...options, headers:{'Content-Type':'text/plain;charset=utf-8', ...(options.headers||{})} });
+    const text = await res.text(); try { return JSON.parse(text); } catch{ return { ok:false, error:'NON_JSON', raw:text }; }
+  }catch(e){ return { ok:false, error:'NETWORK', message:String(e&&e.message||e) }; }
+}
+async function api(path, payload={}, useToken=true){
+  const body = { path, payload }; if (useToken && token) body.token = token;
+  return fetchJSON(API_URL, { method:'POST', body: JSON.stringify(body) });
+}
+function cacheGet(k){
+  const raw = localStorage.getItem(k); if(!raw) return null;
+  try{ const {exp,data} = JSON.parse(raw); if (Date.now()>exp){ localStorage.removeItem(k); return null; } return data; }catch{ return null; }
+}
+function cacheSet(k,data,ttl){ localStorage.setItem(k, JSON.stringify({exp:Date.now()+ttl, data})); }
+
+// ⬇️ คีย์แคชแบบ per-user+token และตัวตรวจความสมบูรณ์
+const catsKey = () => {
+  const uid = (displayName || '').toLowerCase().replace(/\s+/g,'') || 'anon';
+  const tk  = (token || '').slice(0,8) || 'noTk';
+  return `fin_cats_v2_${uid}_${tk}`;
+};
+function catsValid(c){
+  if (!c) return false;
+  const total = (c.income?.length||0)+(c.expense?.length||0)+(c.saving?.length||0);
+  return total > 0;
+}
+// ⬇️ ปุ่มรีเฟรชให้ล้างแคชได้จริง
+function clearFinCache(){
+  localStorage.removeItem(catsKey());
+  localStorage.removeItem('fin_debts_v1');
+  toast('เคลียร์แคชเรียบร้อย ✅', true);
+}
+
+/** ====== LIFF ====== */
+function waitForLiffReady(timeoutMs=5000){
+  return new Promise(res=>{
+    if (window.liff){ return res(true); }
+    const t0=Date.now(), iv=setInterval(()=>{ if (window.liff){ clearInterval(iv); res(true); } else if(Date.now()-t0>timeoutMs){ clearInterval(iv); res(false); } },30);
+  });
+}
+async function ensureTokenViaLIFF(){
+  const okReady = await waitForLiffReady();
+  if (!okReady){ return !!token; }
+  try{ await liff.init({ liffId: LIFF_ID }); }catch(e){ return !!token; }
+  if (!liff.isLoggedIn()){
+    try{ liff.login({ redirectUri: location.href }); }catch(_){}
+    return !!token;
+  }
+  let prof; try{ prof = await liff.getProfile(); }catch(_){ return !!token; }
+  const r = await api('liff/link_or_login', { line_user_id: prof.userId, display_name: prof.displayName||'' }, false);
+  if (!r.ok){ return !!token; }
+  if (r.need_verification){
+    $('#who').textContent = prof.displayName || '';
+    $('#linkBox').classList.remove('hide'); $('#app').classList.add('hide');
+    return false;
+  }
+  token = r.token; displayName = r.display_name || prof.displayName || '';
+  localStorage.setItem('fin_token', token); localStorage.setItem('fin_name', displayName);
+  $('#who').textContent = displayName;
+  $('#linkBox').classList.add('hide'); $('#app').classList.remove('hide');
+  return true;
+}
+$('#btnLink')?.addEventListener('click', async (e)=>{
+  const btn=e.currentTarget;
+  const user_id=$('#inpUser').value.trim(); const pin=$('#inpPin').value.trim();
+  if (!user_id || !pin){ toast('กรอก User และ PIN ให้ครบ', false); return; }
+  let prof=null; try{ if (window.liff) prof = await liff.getProfile(); }catch(_){}
+  const r = await withBusy(btn, async ()=>{
+    if (prof){ return api('liff/link_or_login',{ line_user_id:prof.userId, display_name:prof.displayName||'', user_id, pin }, false); }
+    return api('auth/login', { user_id, pin }, false);
+  }, 'กำลังผูกบัญชี…');
+  if (!r.ok){ toast(r.message||'ผูกบัญชีไม่สำเร็จ', false); return; }
+  token=r.token; displayName=r.display_name||user_id;
+  localStorage.setItem('fin_token', token); localStorage.setItem('fin_name', displayName);
+  $('#who').textContent = displayName; $('#linkBox').classList.add('hide'); $('#app').classList.remove('hide');
+});
+
+/** ====== Categories / Debts ====== */
+// ⬇️ แก้ loadCategoriesAll: ไม่ใช้แคชที่ว่าง, รองรับ force, ไม่แคชตอนล้มเหลว
+async function loadCategoriesAll(opts={force:false}){
+  const key = catsKey();
+  if (!opts.force){
+    const cache = cacheGet(key);
+    if (catsValid(cache)){
+      cats = cache;
+      $('#txCat').disabled = false;
+      populateCatSelect();
+      return;
+    }
+  }
+  $('#txCat').disabled = true; $('#txCat').innerHTML = '<option>กำลังโหลด…</option>';
+  const types=['income','expense','saving'];
+  const [ri,re,rs]=await Promise.all(types.map(t=> api('categories/list',{type:t},true)));
+  const allOk = ri.ok && re.ok && rs.ok;
+  const next = {
+    income:  allOk ? (ri.items||[]) : (cats.income||[]),
+    expense: allOk ? (re.items||[]) : (cats.expense||[]),
+    saving:  allOk ? (rs.items||[]) : (cats.saving||[]),
+  };
+  cats = next;
+  if (allOk && catsValid(next)){ cacheSet(key, cats, cacheTTL.cats); } // ✅ แคชเฉพาะเมื่อดีจริง
+  $('#txCat').disabled = false; populateCatSelect();
+}
+async function loadDebtsList(){
+  const cache = cacheGet('fin_debts_v1');
+  if (cache){ debtsCache = cache; fillSelect($('#txDebt'), debtsCache, d=>d.debt_id, d=>d.lender_name||d.debt_id); $('#txDebt').disabled=false; return; }
+  $('#txDebt').disabled=true; $('#txDebt').innerHTML='<option>กำลังโหลด…</option>';
+  const r=await api('debts/list', {}, true);
+  debtsCache = r.ok?(r.items||[]):[];
+  cacheSet('fin_debts_v1', debtsCache, cacheTTL.debts);
+  fillSelect($('#txDebt'), debtsCache, d=>d.debt_id, d=>d.lender_name||d.debt_id);
+  $('#txDebt').disabled=false;
+}
+function fillSelect(el, items, getVal, getText){
+  const frag=document.createDocumentFragment();
+  for(const it of items){ const o=document.createElement('option'); o.value=getVal(it); o.textContent=getText(it); frag.appendChild(o); }
+  el.innerHTML=''; el.appendChild(frag);
+}
+function populateCatSelect(){
+  const t=$('#txType').value; const list=(cats[t]||[]);
+  if (!list.length) $('#txCat').innerHTML='<option value="">— ไม่มีหมวด —</option>';
+  else fillSelect($('#txCat'), list, c=>c.category_id, c=>c.name_th||c.category_id);
+}
+
+/** ====== Type Switch ====== */
+function setType(type){
+  $('#txType').value = type;
+  $$('.segbtn').forEach(b=> b.classList.toggle('active', b.dataset.type===type));
+  const debtMode = (type==='debt_repay' || type==='debt_borrow');
+  const isRepay = (type==='debt_repay');
+  $('#colCat').classList.toggle('hide', debtMode);
+  $('#colAmount').classList.toggle('hide', isRepay && debtMode);
+  $('#colDebt').classList.toggle('hide', !debtMode);
+  $('#colDebtRepayFields').classList.toggle('hide', !isRepay);
+  $('#btnAddCatOpen').classList.toggle('hide', debtMode);
+  if (!debtMode) populateCatSelect();
+}
+
+/** ====== Display helper ====== */
+// ⬇️ รองรับหลายชื่อฟิลด์ + ใช้ catMap เสมอ + กรณีหนี้
+function getDisplayMeta(x){
+  const isDebtTx = !!x.debt_tx_id || x.type==='debt_repay' || x.type==='debt_borrow' ||
+                   (x.type==='debt') || String(x.debt_type||x.sub_type||'').includes('repay') ||
+                   (x.category_name||'').includes('หนี้');
+  let badge='badge-exp', text='รายจ่าย';
+  if (isDebtTx){ badge='badge-debt'; text = String(x.debt_type||x.sub_type||'').includes('repay') ? 'จ่ายหนี้' : 'กู้หนี้'; }
+  else if (x.type==='income'){ badge='badge-inc'; text='รายรับ'; }
+  else if (x.type==='saving'){ badge='badge-sav'; text='ออมเงิน'; }
+
+  const catMap = {};
+  ['expense','income','saving'].forEach(t => (cats[t]||[]).forEach(c=>{
+    catMap[String(c.category_id)] = c.name_th || c.name || c.title || c.label || String(c.category_id);
+  }));
+
+  const id = String(x.category_id ?? x.cat_id ?? x.categoryId ?? '');
+  const possibleNames = [x.category_name, x.cat_name, x.categoryName, x.category_name_th, x.categoryTh].filter(Boolean);
+
+  const catName = isDebtTx
+    ? (x.lender_name || x.lenderName || 'เจ้าหนี้')
+    : (catMap[id] || possibleNames[0] || id || '-');
+
+  return { badge, text, catName };
+}
+
+/** ====== Mini Dashboard ====== */
+function truthy(v){ return String(v||'').toLowerCase()==='true'; }
+function catIsWithdraw(catId){
+  const c = (cats.income||[]).find(x=> String(x.category_id)===String(catId));
+  return c ? truthy(c.is_saving_withdraw) : false;
+}
+async function updateMiniDashboard(){
+  if (!token) return;
+  if (!(cats.income.length || cats.expense.length || cats.saving.length)){
+    await loadCategoriesAll();
+  }
+  const {start,end} = monthBounds(new Date());
+  const r = await api('transactions/list', { from:start, to:end, type:'all' }, true);
+  let inc=0, exp=0, sav=0, wd=0;
+  if (r.ok){
+    for (const it of (r.items||[])){
+      const amt = +it.amount || 0;
+      if (it.type==='income'){
+        if (catIsWithdraw(it.category_id)) wd += amt;
+        else inc += amt;
+      } else if (it.type==='expense'){ exp += amt; }
+      else if (it.type==='saving'){ sav += amt; }
+    }
+  }
+  const savNet = Math.max(0, sav - wd);
+  const bal = inc - exp - savNet;
+
+  $('#statIncome').textContent  = fmt(inc);
+  $('#statExpense').textContent = fmt(exp);
+  $('#statSaving').textContent  = fmt(savNet);
+  $('#statBalance').textContent = fmt(bal);
+  const balEl = $('#statBalance'); balEl.classList.toggle('neg', bal < 0);
+}
+
+/** ====== ล่าสุด 5 รายการ ====== */
+function renderRecent(){
+  const tb = $('#recentBody'); tb.innerHTML='';
+  if (!recentItems.length){ tb.innerHTML='<tr><td colspan="6" class="muted">ยังไม่มีรายการ</td></tr>'; return; }
+  const frag=document.createDocumentFragment();
+  for (const x of recentItems.slice(0,5)){
+    const { badge, text, catName } = getDisplayMeta(x);
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td>${esc((x.date||'').slice(0,10))}</td>
+      <td><span class="badge ${badge}">${text}</span></td>
+      <td>${esc(catName)}</td>
+      <td class="right">${fmt(+x.amount||0)}</td>
+      <td>${esc(x.note||'')}</td>
+      <td>
+        <div class="actions">
+          <button class="btn-ghost" data-recent-act="edit" data-id="${esc(x.tx_id||'')}" data-date="${esc((x.date||'').slice(0,10))}">แก้ไข</button>
+          <button class="btn-danger" data-recent-act="del"  data-id="${esc(x.tx_id||'')}">ลบ</button>
+        </div>
+      </td>`;
+    frag.appendChild(tr);
+  }
+  tb.appendChild(frag);
+  // ✅ FIX 4: กัน scrollLeft ค้างใน WKWebView
+  tb.closest('.table-viewport')?.scrollTo({ left: 0, behavior: 'instant' });
+}
+async function loadRecentFromAPI(){
+  const to=todayISO();
+  const d=new Date(); d.setDate(d.getDate()-13);
+  const from=toYMD(d);
+  const r = await api('transactions/list', { from, to, type:'all' }, true);
+  if (!r.ok){ renderRecent(); return; }
+  const arr = (r.items||[]).map(it=>({ ...it, amount:+it.amount }));
+  arr.sort((a,b)=> (String(b.date||'')+String(b.time||'')).localeCompare(String(a.date||'')+String(a.time||'')));
+  recentItems = arr.slice(0,5);
+  renderRecent();
+}
+
+/** ====== เพิ่มหมวด ====== */
+function openAddCat(){
+  const t = $('#txType').value;
+  $('#addCatType').value = (t==='debt_repay' || t==='debt_borrow') ? 'expense' : t;
+  $('#addCatName').value = '';
+  $('#addCatBackdrop').classList.add('show');
+  $('#addCatBackdrop').setAttribute('aria-hidden','false');
+  setTimeout(()=> $('#addCatName').focus(), 10);
+}
+function closeAddCat(){ $('#addCatBackdrop').classList.remove('show'); $('#addCatBackdrop').setAttribute('aria-hidden','true'); }
+async function saveAddCat(ev){
+  const btn = ev.currentTarget;
+  const type = $('#addCatType').value;
+  const name = $('#addCatName').value.trim();
+  if (!name){ toast('กรุณากรอกชื่อหมวด', false); return; }
+  await withBusy(btn, async ()=>{
+    const r = await api('categories/create', { type, name_th:name }, true);
+    if (!r.ok){ toast(r.message||'เพิ่มหมวดไม่สำเร็จ', false); return; }
+    const newObj = { category_id: r.category_id, name_th: name, type };
+    cats[type] = [ ...(cats[type]||[]), newObj ];
+    cacheSet(catsKey(), cats, cacheTTL.cats); // ⬅️ เซฟลงคีย์ใหม่ต่อผู้ใช้
+    setType(type);
+    populateCatSelect();
+    $('#txCat').value = newObj.category_id;
+    closeAddCat();
+    toast('เพิ่มหมวดสำเร็จ');
+    updateMiniDashboard();
+  }, 'กำลังบันทึก…');
+}
+$('#btnAddCatOpen').addEventListener('click', openAddCat);
+$('#btnAddCatCancel').addEventListener('click', closeAddCat);
+$('#btnAddCatSave').addEventListener('click', saveAddCat);
+$('#addCatName').addEventListener('keydown', (e)=>{ if (e.key==='Enter') $('#btnAddCatSave').click(); });
+
+/** ====== Save Transaction ====== */
+function normalizeAmount(v){ const n=Number(v); return (isFinite(n) && n>0) ? Math.round(n*100)/100 : NaN; }
+function clearFormKeepDate(){
+  $('#txAmount').value=''; $('#txNote').value='';
+  $('#txInt').value=''; $('#txPrin').value='';
+}
+$('#btnSave').addEventListener('click', saveTx);
+
+async function saveTx(ev){
+  const btn = ev.currentTarget;
+  const type = $('#txType').value;
+  const date = $('#txDate').value;
+  const note = $('#txNote').value.trim();
+  if (!date){ toast('กรุณาเลือกวันที่', false); return; }
+  if (!token){ toast('ยังไม่ได้รับสิทธิ์เข้าใช้งาน (LIFF/เว็บ)', false); return; }
+
+  await withBusy(btn, async ()=>{
+    if (type==='debt_repay' || type==='debt_borrow'){
+      const debt_id = $('#txDebt').value;
+      if (!debt_id){ toast('กรุณาเลือกเจ้าหนี้', false); return; }
+
+      if (type==='debt_repay'){
+        const interest = Number($('#txInt').value||0);
+        const principal = Number($('#txPrin').value||0);
+        const amount = Math.round((interest + principal) * 100)/100;
+        if (!(isFinite(amount) && amount>0)){ toast('ใส่ยอดจ่ายดอก/จ่ายต้นให้ถูกต้อง', false); return; }
+        const r = await api('debts/repay', { debt_id, date, amount, interest_paid:interest, principal_paid:principal, note }, true);
+        if (r.ok){
+          toast('บันทึกจ่ายหนี้สำเร็จ');
+          await loadRecentFromAPI();
+          listDirty = true;
+          clearFormKeepDate(); $('#txAmount').focus();
+          updateMiniDashboard();
+        } else toast(r.message||'บันทึกไม่สำเร็จ', false);
+        return;
+      }else{
+        const amount = normalizeAmount($('#txAmount').value);
+        if (isNaN(amount)){ toast('จำนวนเงินไม่ถูกต้อง', false); return; }
+        const r = await api('debts/borrow', { debt_id, date, amount, note }, true);
+        if (r.ok){
+          toast('บันทึกกู้หนี้สำเร็จ');
+          await loadRecentFromAPI();
+          listDirty = true;
+          clearFormKeepDate(); $('#txAmount').focus();
+          updateMiniDashboard();
+        } else toast(r.message||'บันทึกไม่สำเร็จ', false);
+        return;
+      }
+    }
+
+    // income/expense/saving
+    const amount = normalizeAmount($('#txAmount').value);
+    const category_id = $('#txCat').value;
+    if (isNaN(amount)){ toast('จำนวนเงินไม่ถูกต้อง', false); return; }
+    if (!category_id){ toast('กรุณาเลือกหมวด', false); return; }
+
+    const payload = { date, type, category_id, amount, note };
+    const r = await api('transactions/create', payload, true);
+    if (r.ok){
+      toast('บันทึกสำเร็จ');
+      await loadRecentFromAPI();
+      listDirty = true;
+      clearFormKeepDate(); $('#txAmount').focus();
+      updateMiniDashboard();
+    } else toast('บันทึกไม่สำเร็จ', false);
+  }, 'กำลังบันทึก…');
+}
+
+/** ====== รายการย้อนหลัง ====== */
+function safeKey(x){ return `${(x.date||'').slice(0,10)}T${(x.time||'00:00:00').slice(0,8)}`; }
+function renderTable(items){
+  const tb = $('#tblBody'); tb.innerHTML='';
+  const sorted = items.slice().sort((a,b)=> safeKey(b).localeCompare(safeKey(a)));
+  $('#emptyList').style.display = sorted.length? 'none':'block';
+
+  const frag = document.createDocumentFragment();
+  for (const x of sorted){
+    const { badge, text, catName } = getDisplayMeta(x);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td title="${esc((x.date||'').slice(0,10))}">${esc((x.date||'').slice(0,10))}</td>
+      <td><span class="badge ${badge}">${text}</span></td>
+      <td>${esc(catName)}</td>
+      <td class="right">${fmt(+x.amount||0)}</td>
+      <td>${esc(x.note||'')}</td>
+      <td>
+        <div class="actions">
+          <button class="btn-ghost" data-act="edit" data-id="${esc(x.tx_id||'')}">แก้ไข</button>
+          <button class="btn-danger" data-act="del"  data-id="${esc(x.tx_id||'')}">ลบ</button>
+        </div>
+      </td>`;
+    frag.appendChild(tr);
+  }
+  tb.appendChild(frag);
+  // ✅ FIX 4: กัน scrollLeft ค้างใน WKWebView
+  tb.closest('.table-viewport')?.scrollTo({ left: 0, behavior: 'instant' });
+}
+// ⬇️ self-heal: ถ้าช่องหมวดยังว่าง ให้ force โหลดหมวดแล้วเรนเดอร์ซ้ำ
+async function safeRenderList(items){
+  renderTable(items);
+  const hasBlank = items.some(it => !String(getDisplayMeta(it).catName||'').trim());
+  if (hasBlank){
+    await loadCategoriesAll({ force:true });
+    renderTable(items);
+  }
+}
+async function refreshList(btn){
+  if (!token) return;
+  const from=$('#fFrom').value, to=$('#fTo').value;
+  if (btn) setBusy(btn, true, 'กำลังโหลด…'); else $('#tblBody').innerHTML = '<tr><td colspan="6" class="muted">กำลังโหลด…</td></tr>';
+  const r = await api('transactions/list', { from, to, type:'all' }, true);
+  if (btn) setBusy(btn, false);
+  if (!r.ok){ toast('โหลดรายการไม่สำเร็จ', false); return; }
+  lastItems = (r.items||[]).map(x=> ({...x, amount:+x.amount}));
+  await safeRenderList(lastItems);
+}
+
+// ปุ่มแก้ไขของ 2 ตาราง
+document.addEventListener('click', (e)=>{
+  const btn1 = e.target.closest('#tblBody button[data-act]');
+  const btn2 = e.target.closest('#recentBody button[data-recent-act]');
+  if (btn1){
+    const id = btn1.getAttribute('data-id');
+    const act = btn1.getAttribute('data-act');
+    if (act==='edit'){ setBusy(btn1, true, 'กำลังเปิด…'); openEditById(id).finally(()=> setBusy(btn1,false)); }
+    if (act==='del')  confirmDelete(id, btn1);
+  }
+  if (btn2){
+    const id = btn2.getAttribute('data-id');
+    const act = btn2.getAttribute('data-recent-act');
+    const dateHint = btn2.getAttribute('data-date') || todayISO();
+    if (act==='edit'){ setBusy(btn2, true, 'กำลังเปิด…'); openEditById(id, dateHint).finally(()=> setBusy(btn2,false)); }
+    if (act==='del')  confirmDelete(id, btn2);
+  }
+});
+
+/** ====== Edit/Delete ====== */
+async function openEditById(txId, dateHint){
+  if (!txId){ toast('ไม่พบรหัสรายการ', false); return; }
+  let it = lastItems.find(x=> String(x.tx_id)===String(txId));
+  if (!it){
+    if (!loaded.list && dateHint){
+      const from = addDays(dateHint, -20);
+      const to   = addDays(dateHint, 1);
+      const r = await api('transactions/list', { from, to, type:'all' }, true);
+      if (r.ok){ lastItems = (r.items||[]); }
+    }else{
+      const r = await api('transactions/list', { from: $('#fFrom').value, to: $('#fTo').value, type:'all' }, true);
+      if (r.ok){ lastItems = (r.items||[]); }
+    }
+    it = lastItems.find(x=> String(x.tx_id)===String(txId));
+    if (!it){ toast('รายการหายไปแล้ว', false); return; }
+  }
+  const isDebtRepay = !!it.debt_tx_id && (String(it.debt_type||'repay').includes('repay') || (it.category_name||'').includes('จ่ายหนี้'));
+  $('#editTxId').value = it.tx_id;
+  $('#editDate').value = (it.date||'').slice(0,10);
+  $('#editNote').value = it.note||'';
+
+  if (isDebtRepay){
+    $('#editColType').classList.add('hide');
+    $('#editColCat').classList.add('hide');
+    $('#editColAmount').classList.remove('hide');
+    $('#editColDebtRepayFields').classList.remove('hide');
+    $('#editAmount').readOnly = true;
+    $('#editType').disabled = true; $('#editCat').disabled = true;
+
+    const debtDetails = await api('debts/tx/get', { tx_id: it.debt_tx_id }, true);
+    const prin = debtDetails.ok ? Number(debtDetails.item?.principal_paid||0) : 0;
+    const intr = debtDetails.ok ? Number(debtDetails.item?.interest_paid||0)  : 0;
+    $('#editPrin').value = prin ? prin : '';
+    $('#editInt').value  = intr ? intr : '';
+    $('#editAmount').value = (Math.round((prin+intr)*100)/100).toFixed(2);
+    const updateTotal = ()=>{ const p=Number($('#editPrin').value||0), i=Number($('#editInt').value||0); $('#editAmount').value = (Math.round((p+i)*100)/100).toFixed(2); };
+    $('#editPrin').oninput = updateTotal; $('#editInt').oninput  = updateTotal;
+    $('#editBackdrop').dataset.isDebtRepay = 'true';
+  }else{
+    $('#editColType').classList.remove('hide');
+    $('#editColCat').classList.remove('hide');
+    $('#editColAmount').classList.remove('hide');
+    $('#editColDebtRepayFields').classList.add('hide');
+    $('#editType').disabled = false; $('#editCat').disabled = false;
+    $('#editAmount').readOnly = false;
+    $('#editType').value = it.type;
+
+    if (!(cats.expense.length || cats.income.length || cats.saving.length)){
+      await loadCategoriesAll();
+    }
+    fillSelect($('#editCat'), (cats[$('#editType').value]||[]), c=>c.category_id, c=>c.name_th||c.category_id);
+
+    $('#editCat').value = it.category_id;
+    $('#editAmount').value = String(it.amount||0);
+    $('#editBackdrop').dataset.isDebtRepay = 'false';
+  }
+
+  $('#editBackdrop').classList.add('show');
+  $('#editBackdrop').setAttribute('aria-hidden','false');
+}
+function closeEdit(){ $('#editBackdrop').classList.remove('show'); $('#editBackdrop').setAttribute('aria-hidden','true'); }
+$('#btnCancel').addEventListener('click', closeEdit);
+$('#editType').addEventListener('change', ()=>{
+  fillSelect($('#editCat'), (cats[$('#editType').value]||[]), c=>c.category_id, c=>c.name_th||c.category_id);
+});
+$('#btnUpdate').addEventListener('click', async (e)=>{
+  const btn = e.currentTarget;
+  const tx_id = $('#editTxId').value;
+  const isDebtRepay = $('#editBackdrop').dataset.isDebtRepay === 'true';
+
+  await withBusy(btn, async ()=>{
+    let r;
+    if (isDebtRepay){
+      const it = lastItems.find(x=> String(x.tx_id)===String(tx_id));
+      const debt_tx_id = it ? it.debt_tx_id : '';
+      if (!debt_tx_id){ toast('ไม่พบรหัสธุรกรรมหนี้', false); return; }
+      const principal_paid = Number($('#editPrin').value||0);
+      const interest_paid  = Number($('#editInt').value||0);
+      const payload = {
+        debt_tx_id,
+        date: $('#editDate').value,
+        note: $('#editNote').value.trim(),
+        principal_paid: Math.round(principal_paid*100)/100,
+        interest_paid:  Math.round(interest_paid*100)/100
+      };
+      r = await api('debts/tx/update', payload, true);
+    }else{
+      const amount = Number($('#editAmount').value);
+      const payload = {
+        tx_id,
+        date: $('#editDate').value,
+        type: $('#editType').value,
+        category_id: $('#editCat').value,
+        amount: Math.round(amount*100)/100,
+        note: $('#editNote').value.trim()
+      };
+      if (!(payload.date && payload.category_id && isFinite(payload.amount) && payload.amount>0)){
+        toast('ข้อมูลไม่ครบหรือจำนวนเงินไม่ถูกต้อง', false); return;
+      }
+      r = await api('transactions/update', payload, true);
+    }
+    if (r.ok){ toast('บันทึกแก้ไขสำเร็จ'); closeEdit(); await loadRecentFromAPI(); refreshList(); updateMiniDashboard(); }
+    else toast(r.message||'อัปเดตไม่สำเร็จ', false);
+  }, 'กำลังบันทึก…');
+});
+async function confirmDelete(tx_id, btn){
+  if (!tx_id) return;
+  if (!confirm('ยืนยันการลบรายการนี้?')) return;
+  const r = await withBusy(btn, ()=> api('transactions/delete', { tx_id }, true), 'กำลังลบ…');
+  if (r.ok){ toast('ลบสำเร็จ'); await loadRecentFromAPI(); refreshList(); updateMiniDashboard(); }
+  else toast(r.message||'ลบไม่สำเร็จ', false);
+}
+
+/** ====== Range shortcuts ====== */
+const debouncedRefresh = debounce(()=> refreshList(), 350);
+function setRange(from, to){ $('#fFrom').value = from; $('#fTo').value = to; updateRangeUI(); debouncedRefresh(); }
+function setRangeDaysBack(days){
+  const now=new Date(); const from=toYMD(new Date(now.getFullYear(), now.getMonth(), now.getDate()-days+1)); const to=toYMD(now);
+  setRange(from,to);
+}
+function updateRangeUI(){
+  const f=$('#fFrom').value, t=$('#fTo').value;
+  const today=todayISO(); const mb=monthBounds(new Date()); const y=new Date().getFullYear();
+  const flags={
+    today:(f===today && t===today),
+    d7:(f===toYMD(new Date(new Date().setDate(new Date().getDate()-6))) && t===today),
+    d30:(f===toYMD(new Date(new Date().setDate(new Date().getDate()-29))) && t===today),
+    month:(f===mb.start && t===mb.end),
+    year:(f===`${y}-01-01` && t===`${y}-12-31`)
+  };
+  document.querySelectorAll('.chip[data-range]').forEach(ch=>{
+    const k=ch.dataset.range;
+    const on=(k==='today'&&flags.today)||(k==='7'&&flags.d7)||(k==='30'&&flags.d30)||(k==='month'&&flags.month)||(k==='year'&&flags.year);
+    ch.classList.toggle('active',on);
+  });
+  let txt='กำหนดเอง'; if(flags.today)txt='วันนี้'; else if(flags.d7)txt='7 วันล่าสุด'; else if(flags.d30)txt='30 วันล่าสุด'; else if(flags.month)txt='เดือนนี้'; else if(flags.year)txt='ปีนี้';
+  $('#rangeBadge').textContent=txt;
+}
+document.querySelectorAll('.chip[data-range]').forEach(ch=>{
+  ch.addEventListener('click', ()=>{
+    const k=ch.dataset.range;
+    if (k==='today'){ const d=todayISO(); setRange(d,d); }
+    if (k==='7') setRangeDaysBack(7);
+    if (k==='30') setRangeDaysBack(30);
+    if (k==='month'){ const mb=monthBounds(new Date()); setRange(mb.start, mb.end); }
+    if (k==='year'){ const y=new Date().getFullYear(); setRange(`${y}-01-01`, `${y}-12-31`); }
+  });
+});
+$('#fFrom').addEventListener('change', ()=>{ updateRangeUI(); debouncedRefresh(); });
+$('#fTo').addEventListener('change',   ()=>{ updateRangeUI(); debouncedRefresh(); });
+
+/** ====== Tabs & Prefetch ====== */
+// ⬇️ ทำให้รอโหลดหมวดก่อน refreshList (กัน race)
+async function activateTab(tab){
+  const isCreate = (tab==='create');
+  $('#tab-create').classList.toggle('active', isCreate);
+  $('#tab-list').classList.toggle('active', !isCreate);
+  $('#tab-create').setAttribute('aria-selected', String(isCreate));
+  $('#tab-list').setAttribute('aria-selected', String(!isCreate));
+  $('#pane-create').classList.toggle('active', isCreate);
+  $('#pane-list').classList.toggle('active', !isCreate);
+
+  // ✅ FIX 5: รีเซ็ตตำแหน่งเลื่อนแนวนอนเมื่อสลับแท็บ
+  setTimeout(()=> $$('.table-viewport').forEach(v=> v.scrollLeft = 0), 0);
+
+  if (isCreate && !loaded.create){
+    $('#txDate').value = todayISO();
+    setType('expense');
+    Promise.all([loadCategoriesAll(), loadDebtsList()]).then(()=> {
+      populateCatSelect();
+      loadRecentFromAPI();
+      updateMiniDashboard();
+    }).finally(()=> loaded.create = true);
+  }
+  if (!isCreate){
+    if (!loaded.list){
+      const mb = monthBounds(new Date());
+      $('#fFrom').value = mb.start; $('#fTo').value = mb.end; updateRangeUI();
+      await loadCategoriesAll({force:false});   // ✅ ให้ cats พร้อมก่อน
+      refreshList().then(()=> loaded.list = true);
+    } else if (listDirty){
+      await loadCategoriesAll({force:false});
+      refreshList().finally(()=> { listDirty = false; });
+    }
+  }
+}
+$('#tab-create').addEventListener('click', ()=> activateTab('create'));
+$('#tab-list').addEventListener('click',   ()=> activateTab('list'));
+// ⬇️ รีเฟรชแบบล้างแคช + force ดึงใหม่
+$('#btnPrefetchCreate').addEventListener('click', async (e)=>{
+  await withBusy(e.currentTarget, async ()=>{
+    clearFinCache();
+    await Promise.all([loadCategoriesAll({force:true}), loadDebtsList()]);
+    populateCatSelect();
+    updateMiniDashboard();
+  }, 'กำลังรีเฟรช…');
+});
+$('#btnRefresh').addEventListener('click', (e)=> refreshList(e.currentTarget));
+
+/** ====== INIT ====== */
+(async function init(){
+  if (displayName) $('#who').textContent = displayName;
+  const overlay = $('#overlay'); overlay.classList.remove('hide');
+  let ok=false; try{ ok = await ensureTokenViaLIFF(); }catch(e){ log('init error', e); }
+  overlay.classList.add('hide');
+
+  if (ok || token){
+    $('#app').classList.remove('hide');
+    activateTab('create');
+  } else {
+    $('#linkBox').classList.remove('hide');
+    toast('เริ่มต้นผ่าน LIFF ไม่สำเร็จ — เข้าสู่ระบบด้วย User/PIN ได้', false);
+  }
+})();
+
+/** ====== UI listeners ====== */
+$$('.segbtn').forEach(b=> b.addEventListener('click', ()=> setType(b.dataset.type)));
+$('#btnCancel').addEventListener('click', ()=>{ $('#editBackdrop').classList.remove('show'); $('#editBackdrop').setAttribute('aria-hidden','true'); });
+
+// ✅ FIX 6: กันเคสหมุนจอ/resize แล้ว scrollLeft ค้าง
+window.addEventListener('orientationchange', ()=> $$('.table-viewport').forEach(v=> v.scrollLeft = 0));
+window.addEventListener('resize', debounce(()=> $$('.table-viewport').forEach(v=> v.scrollLeft = 0), 150));
+</script>
+</body>
+</html>
